@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: scanova-api
+  config:
+    # .env（あれば）を properties として読む。プロジェクト直下と、親フォルダ scanova/ の .env。パスワードは .env に置き、コミットしない
+    # コンテナでは .env はなく、compose の env_file から環境変数で渡す
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:scanova}
+    username: ${POSTGRES_USER:scanova}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # スキーマは Flyway だけで作る。Hibernate は検証だけ
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          # 日時は UTC で保存する（DB設計 1）
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
