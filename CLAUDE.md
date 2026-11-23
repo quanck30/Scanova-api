@@ -21,7 +21,7 @@ Spring Boot 4 の書き方に合わせること（3.x 向けの古い書き方�
 
 ## コマンド
 Windows（PowerShell）では `./mvnw` の代わりに `.\mvnw.cmd` を使う。
-- 全部起動: `docker compose up`（※ compose ファイルはまだ無い。作るときは .env から読む形にする）
+- 全部起動: `docker compose up`（リポジトリ直下の docker-compose.yml。設定は .env から読む。.env.example をコピーして作る）
 - DB だけ起動（アプリは IDE から動かす）: `docker compose up db` → `./mvnw spring-boot:run`
 - Docker の PostgreSQL を Testcontainers で立ててアプリを起動（compose 不要）: `./mvnw spring-boot:test-run`（`TestScanovaApiApplication` を使う）
 - テスト: `./mvnw test`

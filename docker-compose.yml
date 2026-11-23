@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:18
+    container_name: scanova-db
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # postgres:18 からデータの置き場所が /var/lib/postgresql に変わった
+      - scanova-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: scanova-api
+    env_file: .env
+    environment:
+      # compose のネットワーク内では DB をサービス名で呼ぶ
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  scanova-db-data:
