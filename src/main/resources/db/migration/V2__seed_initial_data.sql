@@ -1,6 +1,12 @@
 -- Scanova 初期データ：時限マスタ・表示ラベル・システム管理者 SA001
 
 -- =========================================================
+-- accounts.first_failed_at（db.md 4.1。2026-11-23 追加）
+-- 今数えているログイン失敗の1回目の時刻。15分を過ぎていたら1回目として数え直す（api.md 9.3）
+-- =========================================================
+ALTER TABLE accounts ADD COLUMN first_failed_at TIMESTAMPTZ;
+
+-- =========================================================
 -- 時限マスタ（BR-086、db.md 5.3）。1日5時限、全クラス共通。画面からは変更しない
 -- =========================================================
 INSERT INTO periods (period_no, start_time, end_time) VALUES
@@ -68,7 +74,12 @@ INSERT INTO code_labels (enum_type, code, label_ja, sort_order) VALUES
     -- DB の ENUM ではなく、API が review_result と new_device_registered_at から作る値（db.md 8.3）
     ('device_change_progress', 'PENDING',        '審査中',           1),
     ('device_change_progress', 'WAITING_DEVICE', '新端末の登録待ち', 2),
-    ('device_change_progress', 'COMPLETED',      '完了',             3);
+    ('device_change_progress', 'COMPLETED',      '完了',             3),
+
+    -- セッションの状態。DB の ENUM ではなく、API A-01・A-03 がセッションから作る値（db.md 8.3、api.md 9.3。2026-11-23 追加）
+    ('next_action', 'CHANGE_PASSWORD', 'パスワードの設定が必要', 1),
+    ('next_action', 'REGISTER_DEVICE', '端末の登録が必要',       2),
+    ('next_action', 'NONE',            '通常',                   3);
 
 -- =========================================================
 -- システム管理者 SA001（BR-089）
