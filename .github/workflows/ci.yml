@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      # Windows で作った mvnw は実行権限が付かないことがあるため
+      - run: chmod +x mvnw
+
+      # Testcontainers が ubuntu-latest の Docker で PostgreSQL を起動する
+      - run: ./mvnw -B test
