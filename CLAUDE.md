@@ -37,12 +37,12 @@ Windows（PowerShell）では `./mvnw` の代わりに `.\mvnw.cmd` を使う。
 - 再送対策は `Idempotency-Key` ＋ operation_results（B-01・B-04・D-03・G-04・G-05・G-07・G-08）。それ以外の API では使わない。
 - 各 API の「検証順序」の表は、返すエラーの優先順位そのもの。順番どおりに実装する。
 - 状態値は PostgreSQL の ENUM（db.md 9.5）。画面に出す値は code_labels から `xxxLabel` を組で返す。
-- 日時は DB に UTC で保存し、API では +09:00 付き ISO 8601 で返す。授業日・時限は日本時間の暦日で扱う。
+- 日時は DB に UTC で保存し、API では +09:00 付き ISO 8601 で返す。授業日・時限は日本時間の暦日で扱う。Java の型は、timestamptz の列は `Instant`／`OffsetDateTime`、DATE・TIME の列は `LocalDate`・`LocalTime` にする（`LocalDateTime` は使わない。`hibernate.jdbc.time_zone` は設定しない：TIME の列までずれるため）。
 - QR更新・受付終了・自動欠席はサーバーの時刻処理で行い、Web には SSE（E-01）で配る。サーバーは1台前提（イベントはメモリ上で配る）。
 - 監査ログ（audit_logs）は追記のみ。QR登録は audit_logs に書かない（attendances.qr_registered_at で表す）。
 
 ## ルール
-- DBの変更は Flyway のマイグレーション（src/main/resources/db/migration）だけで行う。既存のマイグレーションは書き換えない
+- DBの変更は Flyway のマイグレーション（src/main/resources/db/migration）だけで行う。既存のマイグレーションを直すか新しい版を足すかは開発者が判断する（エージェントは指摘しない。DB の変更が必要になったときだけ伝える）
 - APIのエラーは api.md 2.3・2.4 の形式とコードを使う
 - 1つのAPIを作ったら、BRの条件を確かめるテストも書く
 - コミット前にテストを通す
@@ -50,5 +50,14 @@ Windows（PowerShell）では `./mvnw` の代わりに `.\mvnw.cmd` を使う。
 - やってはいけない: 設計書にないAPI・テーブルの追加、テストの削除・無効化、docs/ の編集
 
 ## サブエージェント（.claude/agents/）
+- `implementer`: 指示された API・機能の実装コードだけを書く（テストは書かない）
 - `spec-reviewer`: 実装の変更後、コードが設計書と一致しているか確認する（修正はしない）
 - `blackbox-tester`: API を1本実装したあと、設計書だけを根拠に結合テストを書いて実行する（src/main/ は読まない）
+
+### 実装の進め方（コードを書く依頼のとき）
+メインのエージェントは自分でコード・テストを書かず、次の順にサブエージェントへ任せて結果をまとめる。
+1. `implementer` に実装を任せる（API ID・関係する BR を渡す）。
+2. 実装が終わったら、同じ依頼内容で `blackbox-tester` にテストを書いて実行させる（設計書だけが根拠）。
+3. `spec-reviewer` に、変更したコードをレビューさせる。
+4. テストの失敗が実装の誤りによるもの、またはレビューで重大度「高」「中」のずれがあれば、その内容を `implementer` に渡して直させ、2〜3 をやり直す（最大2回）。
+5. テストがすべて通り、レビューに「高」「中」が残っていないときだけ「完了」と報告する。それ以外は「未完了」とし、残っている問題と「設計書に記載なし」の点（人間が決めること）を一覧で報告する。
