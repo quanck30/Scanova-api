@@ -26,6 +26,11 @@ class PeriodControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    /**
+     * 時限は5つで、時限番号の順に返る（BR-086）。
+     *
+     * @throws Exception MockMvc の呼び出しに失敗したとき
+     */
     @Test
     void 時限は5つを時限番号の順で返す() throws Exception {
         mockMvc.perform(get("/api/v1/admin/periods"))
@@ -38,6 +43,11 @@ class PeriodControllerTest {
                 .andExpect(jsonPath("$[4].periodNo").value(5));
     }
 
+    /**
+     * 開始・終了の時刻が初期データ（V2）のとおりに返る（BR-086）。
+     *
+     * @throws Exception MockMvc の呼び出しに失敗したとき
+     */
     @Test
     void 時限の開始と終了の時刻は初期データのとおり() throws Exception {
         mockMvc.perform(get("/api/v1/admin/periods"))

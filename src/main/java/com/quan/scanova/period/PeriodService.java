@@ -17,10 +17,20 @@ import java.util.List;
 public class PeriodService {
     private final PeriodRepository periodRepository;
 
+    /**
+     * サービスを作る。
+     *
+     * @param periodRepository 時限のリポジトリ
+     */
     public PeriodService(PeriodRepository periodRepository){
         this.periodRepository = periodRepository;
     }
 
+    /**
+     * 時限の一覧を時限番号の順で返す。
+     *
+     * @return 時限の一覧
+     */
     @Transactional(readOnly = true)
     public List<PeriodResponse> findAll() {
         return periodRepository.findAll(Sort.by("periodNo"))

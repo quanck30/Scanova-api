@@ -26,16 +26,34 @@ public class Period {
     @Column(name = "end_time", nullable = false)
     private LocalTime endTime;
 
+    /**
+     * JPA が使うコンストラクタ（アプリからは作らない。時限は初期データだけ）。
+     */
     protected Period() {}
 
+    /**
+     * 時限番号を返す。
+     *
+     * @return 時限番号（1〜5）
+     */
     public Short getPeriodNo() {
         return periodNo;
     }
 
+    /**
+     * 終了時刻を返す。
+     *
+     * @return 時限の終了時刻
+     */
     public LocalTime getEndTime() {
         return endTime;
     }
 
+    /**
+     * 開始時刻を返す。
+     *
+     * @return 時限の開始時刻
+     */
     public LocalTime getStartTime() {
         return startTime;
     }

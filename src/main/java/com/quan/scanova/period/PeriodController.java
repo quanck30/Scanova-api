@@ -18,11 +18,21 @@ import java.util.List;
 public class PeriodController {
     private final PeriodService periodService;
 
+    /**
+     * コントローラーを作る。
+     *
+     * @param periodService 時限のサービス
+     */
     public PeriodController(PeriodService periodService) {
         this.periodService = periodService;
     }
 
-    // TODO: セッションの検証と、ADMIN 以外は FORBIDDEN。認証を作るときに足す
+    /**
+     * H-29 時限の一覧を返す。
+     * TODO: セッションの検証と、ADMIN 以外は FORBIDDEN。認証を作るときに足す
+     *
+     * @return 時限の一覧（時限番号の順。5件）
+     */
     @GetMapping
     public List<PeriodResponse> findAll() {
         return periodService.findAll();
