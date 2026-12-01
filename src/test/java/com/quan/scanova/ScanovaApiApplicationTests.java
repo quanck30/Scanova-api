@@ -8,6 +8,9 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest
 class ScanovaApiApplicationTests {
 
+    /**
+     * アプリの起動（Spring のコンテキストの読み込み）に成功する。
+     */
     @Test
     void contextLoads() {
     }

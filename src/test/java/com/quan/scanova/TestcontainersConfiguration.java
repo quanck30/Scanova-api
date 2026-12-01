@@ -9,6 +9,11 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
+    /**
+     * テスト用の PostgreSQL を Docker で起動し、アプリの接続先にする。
+     *
+     * @return PostgreSQL のコンテナ
+     */
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
