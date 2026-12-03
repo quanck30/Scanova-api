@@ -39,6 +39,19 @@ public final class SessionTokens {
     }
 
     /**
+     * セッションIDから、そのセッションの CSRF トークンを作る（Web だけ）。
+     * 同じセッションIDからはいつも同じ値になるので、A-03 で Cookie のセッションIDから作り直して返せる
+     * （DB には CSRF トークンのハッシュしか持たないため。タブを複数開いても同じトークンを使える）。
+     * Cookie は JavaScript から読めない（HttpOnly）ので、他のサイトがこの値を作ることはできない。
+     *
+     * @param sessionToken セッションID本体
+     * @return CSRF トークン（16進数64文字）
+     */
+    public static String csrfTokenFor(String sessionToken) {
+        return hash(sessionToken + ":csrf");
+    }
+
+    /**
      * トークンを SHA-256 のハッシュ（16進数64文字）に変える。auth_sessions に保存する値と、届いたトークンを照らし合わせる値。
      *
      * @param token トークン本体
