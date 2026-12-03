@@ -24,6 +24,19 @@ public enum ErrorCode {
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "しばらくしてから再度お試しください"),
     SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR,"サーバーでエラーが発生しました"),
 
+    // ===== A 認証・アカウント（api.md 9.8） =====
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "ログインIDまたはパスワードが違います"),
+    LOGIN_LOCKED(HttpStatus.TOO_MANY_REQUESTS, "ログインに続けて失敗したため、しばらくログインできません"),
+    ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "このアカウントは利用できません"),
+    CLIENT_NOT_ALLOWED(HttpStatus.FORBIDDEN, "このアカウントはここからはログインできません"),
+    DEVICE_MISMATCH(HttpStatus.FORBIDDEN, "登録された端末ではありません。担当の先生に連絡してください"),
+    DEVICE_LOGIN_BLOCKED(HttpStatus.FORBIDDEN, "端末変更の手続き中のため、この端末ではログインできません"),
+    DEVICE_CHANGE_PENDING(HttpStatus.FORBIDDEN, "端末変更の申請が審査中です。承認されるまでお待ちください"),
+    CURRENT_PASSWORD_INCORRECT(HttpStatus.UNPROCESSABLE_CONTENT, "今のパスワードが違います"),
+    PASSWORD_POLICY_VIOLATION(HttpStatus.UNPROCESSABLE_CONTENT, "新しいパスワードが条件に合いません"),
+    DEVICE_REGISTRATION_NOT_ALLOWED(HttpStatus.CONFLICT, "端末を登録できる状態ではありません"),
+    DEVICE_ALREADY_REGISTERED(HttpStatus.CONFLICT, "この端末は他の学生が使っています"),
+
     // ===== H マスタ管理（api.md 12.9） =====
     DUPLICATE(HttpStatus.CONFLICT, "既に登録されています")
     ;
