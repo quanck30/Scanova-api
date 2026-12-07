@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 
 /*
@@ -64,20 +65,10 @@ public class SessionAuthenticator {
     public AuthContext authenticate(HttpServletRequest request) {
         Instant now = Instant.now();
 
-        Credential credential = readCredential(request);
-        if (credential == null) {
-            throw new ApiException(ErrorCode.SESSION_INVALID);
-        }
-
-        AuthSession session = authSessionRepository.findById(SessionTokens.hash(credential.sessionToken()))
-                .filter(s -> s.isActiveAt(now))
-                // アプリのセッションIDを Cookie で、Web のセッションIDを Bearer で送ってきたものも通さない
-                .filter(s -> s.getClient() == credential.client())
+        AuthSession session = findActiveSession(request, now)
                 .orElseThrow(() -> new ApiException(ErrorCode.SESSION_INVALID));
 
-        if (session.getClient() == SessionClient.WEB && UNSAFE_METHODS.contains(request.getMethod())) {
-            verifyCsrf(session, request.getHeader(CSRF_HEADER));
-        }
+        verifyCsrfIfRequired(session, request);
 
         session.touch(now);
 
@@ -101,6 +92,50 @@ public class SessionAuthenticator {
     }
 
     /**
+     * リクエストのセッションIDから、今使えるセッションを探す。有効期限は延ばさない。
+     * A-02（ログアウト）は失効済みのセッションでもエラーにしないため、authenticate を通さずにこれを使う。
+     *
+     * @param request HTTP リクエスト
+     * @param now     今の時刻
+     * @return 使えるセッション。セッションIDがない・期限切れ・失効済み・送り方が利用元と合わないときは空
+     */
+    public Optional<AuthSession> findActiveSession(HttpServletRequest request, Instant now) {
+        Credential credential = readCredential(request);
+        if (credential == null) {
+            return Optional.empty();
+        }
+        return authSessionRepository.findById(SessionTokens.hash(credential.sessionToken()))
+                .filter(s -> s.isActiveAt(now))
+                // アプリのセッションIDを Cookie で、Web のセッションIDを Bearer で送ってきたものも通さない
+                .filter(s -> s.getClient() == credential.client());
+    }
+
+    /**
+     * Web の更新系（POST・PUT・PATCH・DELETE）なら、X-CSRF-Token を確かめる。合わなければ CSRF_INVALID。
+     * アプリと、Web の GET では何もしない（api.md 2.2）。
+     *
+     * @param session セッション
+     * @param request HTTP リクエスト
+     */
+    public void verifyCsrfIfRequired(AuthSession session, HttpServletRequest request) {
+        if (session.getClient() == SessionClient.WEB && UNSAFE_METHODS.contains(request.getMethod())) {
+            verifyCsrf(session, request.getHeader(CSRF_HEADER));
+        }
+    }
+
+    /**
+     * Authorization: Bearer でセッションIDを送ってきたか（アプリか）を返す。
+     * Web の Cookie を消す（Max-Age=0）かどうかを決めるのに使う（api.md 9.2・9.4）。
+     *
+     * @param request HTTP リクエスト
+     * @return Bearer で送ってきたら true
+     */
+    public static boolean usesBearer(HttpServletRequest request) {
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        return authorization != null && authorization.startsWith(BEARER_PREFIX);
+    }
+
+    /**
      * リクエストからセッションID本体を取り出す。
      * アプリは Authorization: Bearer、Web は Cookie SCANOVA_SESSION（api.md 2.2）。両方あれば Bearer を使う。
      *
@@ -108,9 +143,8 @@ public class SessionAuthenticator {
      * @return セッションID本体と利用元。どちらもなければ null
      */
     private Credential readCredential(HttpServletRequest request) {
-        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization != null && authorization.startsWith(BEARER_PREFIX)) {
-            String token = authorization.substring(BEARER_PREFIX.length()).trim();
+        if (usesBearer(request)) {
+            String token = request.getHeader(HttpHeaders.AUTHORIZATION).substring(BEARER_PREFIX.length()).trim();
             return token.isEmpty() ? null : new Credential(token, SessionClient.APP);
         }
         String cookieToken = readSessionCookie(request);
@@ -129,7 +163,7 @@ public class SessionAuthenticator {
             return null;
         }
         for (Cookie cookie : cookies) {
-            if (AuthController.SESSION_COOKIE.equals(cookie.getName()) && !cookie.getValue().isEmpty()) {
+            if (SessionCookies.NAME.equals(cookie.getName()) && !cookie.getValue().isEmpty()) {
                 return cookie.getValue();
             }
         }

@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -17,13 +19,14 @@ import java.time.Instant;
       作成日：2026/12/03
       作成者：ディンビンクアン
  */
-// 登録端末（registered_devices。db.md 7.1）。今は A-01 で使う列だけを持つ（端末の登録は A-05 を作るときに足す）
+// 登録端末（registered_devices。db.md 7.1）。A-01 で確かめ、A-05 で作る
 @Getter
 @Entity
 @Table(name = "registered_devices")
 public class RegisteredDevice {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "registered_device_id")
     private Long registeredDeviceId;
 
@@ -33,6 +36,9 @@ public class RegisteredDevice {
     // ANDROID_ID
     @Column(name = "device_identifier", nullable = false)
     private String deviceIdentifier;
+
+    @Column(name = "registered_at", nullable = false)
+    private Instant registeredAt;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
@@ -47,8 +53,34 @@ public class RegisteredDevice {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
     /**
      * JPA が使うコンストラクタ。
      */
     protected RegisteredDevice() {}
+
+    /**
+     * 端末登録（A-05）で新しい登録端末を作る。利用可（AVAILABLE）・ログイン停止なしで作る。
+     *
+     * @param studentId        学生ID
+     * @param deviceIdentifier 端末識別情報（A-01 で送られ、セッションに記録した値）
+     * @param now              登録した時刻
+     * @return 保存前の登録端末
+     */
+    public static RegisteredDevice register(Long studentId, String deviceIdentifier, Instant now) {
+        RegisteredDevice device = new RegisteredDevice();
+        device.studentId = studentId;
+        device.deviceIdentifier = deviceIdentifier;
+        device.registeredAt = now;
+        device.usageStatus = DeviceUsageStatus.AVAILABLE;
+        device.loginBlocked = false;
+        device.createdAt = now;
+        device.updatedAt = now;
+        return device;
+    }
 }

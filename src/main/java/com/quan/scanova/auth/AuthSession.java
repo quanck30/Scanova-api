@@ -132,6 +132,16 @@ public class AuthSession {
     }
 
     /**
+     * 端末登録（A-05）で登録した端末をこのセッションに紐付ける（以後の QR 読取で端末を確かめるため。BR-068）。
+     * pending_device_identifier は消さずに残す。「このセッションで A-05 を済ませた」ことの印に使う（二度押しの判定）。
+     *
+     * @param registeredDeviceId 登録した端末
+     */
+    public void attachDevice(Long registeredDeviceId) {
+        this.registeredDeviceId = registeredDeviceId;
+    }
+
+    /**
      * セッションを失効させる。行は消さず、失効の日時と理由を残す。
      *
      * @param reason 失効理由

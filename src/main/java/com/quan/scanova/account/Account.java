@@ -124,6 +124,17 @@ public class Account {
     }
 
     /**
+     * パスワードを変える（A-04。api.md 9.6）。仮パスワードではなくなり、失敗の数え方の3列も元に戻す。
+     *
+     * @param newPasswordHash 新しいパスワードの bcrypt ハッシュ
+     */
+    public void changePassword(String newPasswordHash) {
+        passwordHash = newPasswordHash;
+        mustChangePassword = false;
+        recordLoginSuccess();
+    }
+
+    /**
      * 更新のたびに updated_at を今の時刻にする。
      */
     @PreUpdate

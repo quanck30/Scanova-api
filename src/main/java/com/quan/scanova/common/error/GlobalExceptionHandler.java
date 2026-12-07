@@ -6,8 +6,12 @@ package com.quan.scanova.common.error;
       作成者：ディンビンクアン
  */
 
+import com.quan.scanova.auth.SessionAuthenticator;
+import com.quan.scanova.auth.SessionCookies;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -25,14 +29,22 @@ public class GlobalExceptionHandler {
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
-     * 業務エラー（Service が投げる ApiException）をエラー応答に変える。
+     * 業務エラー（Service や AuthInterceptor が投げる ApiException）をエラー応答に変える。
+     * SESSION_INVALID のとき、Web（Bearer でない）には Max-Age=0 の Cookie を送って消す（api.md 9.2）。
      *
-     * @param ex 業務エラー
+     * @param ex      業務エラー
+     * @param request HTTP リクエスト（Web かどうかを見るため）
      * @return ErrorCode に合わせたエラー応答
      */
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
-        return build(ex.getErrorCode(), ex.getMessage(), ex.getDetails());
+    public ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = build(ex.getErrorCode(), ex.getMessage(), ex.getDetails());
+        if (ex.getErrorCode() == ErrorCode.SESSION_INVALID && !SessionAuthenticator.usesBearer(request)) {
+            return ResponseEntity.status(response.getStatusCode())
+                    .header(HttpHeaders.SET_COOKIE, SessionCookies.clear().toString())
+                    .body(response.getBody());
+        }
+        return response;
     }
 
     /**

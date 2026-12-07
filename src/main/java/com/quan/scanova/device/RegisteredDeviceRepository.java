@@ -19,4 +19,13 @@ public interface RegisteredDeviceRepository extends JpaRepository<RegisteredDevi
      * @return 有効な登録端末。ない（初回、または端末変更の承認後）ときは空
      */
     Optional<RegisteredDevice> findByStudentIdAndDeletedAtIsNull(Long studentId);
+
+    /**
+     * その端末識別情報が、有効な登録端末（論理削除されていないもの）として使われているかを返す（A-05）。
+     * 学生と有効な端末は1対1（部分UNIQUE。db.md 7.1・Q-12）。
+     *
+     * @param deviceIdentifier 端末識別情報（ANDROID_ID）
+     * @return 使われていれば true
+     */
+    boolean existsByDeviceIdentifierAndDeletedAtIsNull(String deviceIdentifier);
 }
