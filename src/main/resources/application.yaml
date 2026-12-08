@@ -16,3 +16,8 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+
+scanova:
+  mqtt:
+    url: ${MQTT_URL:tcp://localhost:1883}
+    client-id: scanova-api
