@@ -89,7 +89,11 @@ class QrMqttListenerTest {
     }
 
 
-
+    /**
+     * テスト用ブローカーのURLを返す。
+     *
+     * @return ブローカーのURL（例：tcp://localhost:32768）
+     */
     private static String brokerUrl() {
         return "tcp://" + mosquitto.getHost() + ":" + mosquitto.getMappedPort(1883);
     }

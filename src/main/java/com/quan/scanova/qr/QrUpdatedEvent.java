@@ -17,7 +17,7 @@ import java.time.Instant;
  * @param status            受付状態（ACTIVE・CLOSED など）
  * @param qrCode            現在のQRの内容（受付終了なら null）
  * @param issuedAt          発行日時
- * @param expireAt         有効期限（受付終了なら null）
+ * @param expiresAt         有効期限（受付終了なら null）
  * @param receptionClosesAt 受付終了の時刻
  */
 public record QrUpdatedEvent (
@@ -26,6 +26,6 @@ public record QrUpdatedEvent (
         String status,
         String qrCode,
         Instant issuedAt,
-        Instant expireAt,
+        Instant expiresAt,
         Instant receptionClosesAt
 ){ }

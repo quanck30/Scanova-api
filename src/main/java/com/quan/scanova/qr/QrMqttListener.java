@@ -28,6 +28,8 @@ public class QrMqttListener {
     private final JsonMapper jsonMapper;
 
     /**
+     * リスナーを作る。
+     *
      * @param mqtt       MQTTの送信口
      * @param jsonMapper JSONへの変換
      */
@@ -50,7 +52,7 @@ public class QrMqttListener {
                 event.status(),
                 event.qrCode(),
                 toJst(event.issuedAt()),
-                toJst(event.expireAt()),
+                toJst(event.expiresAt()),
                 toJst(event.receptionClosesAt()),
                 toJst(Instant.now()));
 
