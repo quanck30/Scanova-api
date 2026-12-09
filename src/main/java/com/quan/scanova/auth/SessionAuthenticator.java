@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -37,16 +38,20 @@ public class SessionAuthenticator {
 
     private final AuthSessionRepository authSessionRepository;
     private final AccountRepository accountRepository;
+    private final Clock clock;
 
     /**
      * サービスを作る。
      *
      * @param authSessionRepository 認証セッション
      * @param accountRepository     アカウント
+     * @param clock                 今の時刻を取る時計（テストで時刻を固定できるように）
      */
-    public SessionAuthenticator(AuthSessionRepository authSessionRepository, AccountRepository accountRepository) {
+    public SessionAuthenticator(AuthSessionRepository authSessionRepository, AccountRepository accountRepository,
+                                Clock clock) {
         this.authSessionRepository = authSessionRepository;
         this.accountRepository = accountRepository;
+        this.clock = clock;
     }
 
     // リクエストから取り出したセッションID本体と、どこから届いたか（Bearer＝APP、Cookie＝WEB）
@@ -63,7 +68,7 @@ public class SessionAuthenticator {
      */
     @Transactional
     public AuthContext authenticate(HttpServletRequest request) {
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
 
         AuthSession session = findActiveSession(request, now)
                 .orElseThrow(() -> new ApiException(ErrorCode.SESSION_INVALID));

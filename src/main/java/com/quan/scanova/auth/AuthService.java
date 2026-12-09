@@ -93,7 +93,7 @@ public class AuthService {
      * @param codeLabelService              表示ラベル
      * @param sessionAuthenticator          セッションの検証（A-02 で使う）
      * @param auditLogRepository            操作履歴（A-04・A-05 で使う）
-     * @param clock                         今の時刻を取る時計（A-04・A-05 で使う）
+     * @param clock                         今の時刻を取る時計（テストで時刻を固定できるように）
      */
     public AuthService(AccountRepository accountRepository,
                        AuthSessionRepository authSessionRepository,
@@ -133,7 +133,7 @@ public class AuthService {
      */
     @Transactional(noRollbackFor = ApiException.class)
     public LoginResult login(LoginRequest request) {
-        Instant now = Instant.now();
+            Instant now = Instant.now(clock);
 
         // 1. ボディの形（項目1つずつの検証は @Valid 済み。ここは項目をまたぐものだけ）
         validateDeviceIdentifier(request);
@@ -338,7 +338,7 @@ public class AuthService {
      */
     @Transactional
     public void logout(HttpServletRequest request) {
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         AuthSession session = sessionAuthenticator.findActiveSession(request, now).orElse(null);
         if (session == null) {
             return;
