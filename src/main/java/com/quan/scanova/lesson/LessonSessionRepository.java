@@ -1,9 +1,11 @@
 package com.quan.scanova.lesson;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -54,4 +56,48 @@ public interface LessonSessionRepository extends JpaRepository<LessonSession, Lo
             """, nativeQuery = true)
     List<Long> findPendingRequestLessonIds(@Param("studentId") Long studentId,
                                            @Param("lessonSessionIds") Collection<Long> lessonSessionIds);
+
+    /**
+     * 受付開始の時刻を過ぎ、まだ受付終了の時刻になっていない未実施の授業回を「受付中」にする（BR-010・BR-020）。
+     *
+     * @param openedBy 授業開始がこの時刻以前なら受付開始を過ぎている（今 + 20分）
+     * @param closedBy 授業開始がこの時刻以前なら受付終了（今 − 21分）
+     * @param now      今の時刻
+     * @return 受付中にした授業回の数
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE lesson_sessions SET reception_status = 'OPEN', updated_at = :now
+             WHERE reception_status = 'NOT_STARTED' AND start_at <= :openedBy AND start_at > :closedBy
+            """, nativeQuery = true)
+    int markOpen(@Param("openedBy") Instant openedBy, @Param("closedBy") Instant closedBy, @Param("now") Instant now);
+
+    /**
+     * 受付終了の時刻を過ぎたのに、まだ受付終了の処理をしていない授業回を、古い順に返す。
+     *
+     * @param closedBy 授業開始がこの時刻以前なら受付終了（今 − 21分）
+     * @return 授業回ID
+     */
+    @Query(value = """
+            SELECT lesson_session_id FROM lesson_sessions
+             WHERE absence_processed_at IS NULL AND start_at <= :closedBy
+             ORDER BY start_at
+            """, nativeQuery = true)
+    List<Long> findIdsToClose(@Param("closedBy") Instant closedBy);
+
+    /**
+     * 授業回を「受付終了」にし、受付終了の処理をした印（absence_processed_at）を付ける。
+     * 印のない行だけを更新するので、受付終了の処理は1回だけになる（db.md 5.6）。
+     *
+     * @param lessonSessionId 授業回ID
+     * @param now             処理した時刻
+     * @return 更新した行の数（処理済みなら0）
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE lesson_sessions
+               SET reception_status = 'CLOSED', absence_processed_at = :now, updated_at = :now
+             WHERE lesson_session_id = :lessonSessionId AND absence_processed_at IS NULL
+            """, nativeQuery = true)
+    int markClosed(@Param("lessonSessionId") Long lessonSessionId, @Param("now") Instant now);
 }

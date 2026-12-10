@@ -1,12 +1,11 @@
 package com.quan.scanova.attendance;
 
-import com.quan.scanova.account.AccountRole;
 import com.quan.scanova.auth.AuthContext;
 import com.quan.scanova.common.error.ApiException;
 import com.quan.scanova.common.error.ErrorCode;
 import com.quan.scanova.common.geo.GeoDistance;
+import com.quan.scanova.common.idempotency.IdempotencyService;
 import com.quan.scanova.common.idempotency.OperationResult;
-import com.quan.scanova.common.idempotency.OperationResultRepository;
 import com.quan.scanova.common.label.CodeLabelService;
 import com.quan.scanova.course.Course;
 import com.quan.scanova.course.CourseRepository;
@@ -15,6 +14,7 @@ import com.quan.scanova.device.RegisteredDevice;
 import com.quan.scanova.device.RegisteredDeviceRepository;
 import com.quan.scanova.lesson.LessonSession;
 import com.quan.scanova.lesson.LessonSessionRepository;
+import com.quan.scanova.lesson.ReceptionWindow;
 import com.quan.scanova.qr.QrSession;
 import com.quan.scanova.qr.QrSessionRepository;
 import com.quan.scanova.qr.QrSessionStatus;
@@ -23,12 +23,11 @@ import com.quan.scanova.student.StudentRepository;
 import com.quan.scanova.subject.Subject;
 import com.quan.scanova.subject.SubjectRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -38,7 +37,8 @@ import java.util.Optional;
       作成者：ディンビンクアン
  */
 // B-01 QR読取・出席登録（api.md 4）。学生はQRの内容と位置だけを送り、本人・端末・時刻はサーバーが決める
-// 未対応：同じ Idempotency-Key の同時送信（OPERATION_IN_PROGRESS）と RATE_LIMITED（api.md 2.5・4.4.1）
+// ロールの確認（学生だけ）は AuthInterceptor が {@code @AllowedRoles} で行う（検証順序の1）
+// 未対応：RATE_LIMITED（api.md 4.4.1）
 @Service
 public class ScanService {
 
@@ -55,9 +55,10 @@ public class ScanService {
     private final CourseRepository courseRepository;
     private final SubjectRepository subjectRepository;
     private final AttendanceRepository attendanceRepository;
-    private final OperationResultRepository operationResultRepository;
+    private final IdempotencyService idempotencyService;
     private final CodeLabelService codeLabelService;
-    private final ObjectMapper objectMapper;
+    private final ReceptionWindow receptionWindow;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     /**
@@ -70,9 +71,10 @@ public class ScanService {
      * @param courseRepository           授業（科目を引く）
      * @param subjectRepository          科目（応答の科目名）
      * @param attendanceRepository       出席情報
-     * @param operationResultRepository  処理結果（Idempotency-Key）
+     * @param idempotencyService         Idempotency-Key（処理中・処理済みの確認と結果の保存）
      * @param codeLabelService           表示ラベル
-     * @param objectMapper               応答を operation_results に保存する形（Map）に変える
+     * @param receptionWindow            受付時間
+     * @param transactionTemplate        登録の処理を1つのトランザクションで行うため
      * @param clock                      今の時刻を取る時計（テストで時刻を固定できるように）
      */
     public ScanService(StudentRepository studentRepository,
@@ -82,9 +84,10 @@ public class ScanService {
                        CourseRepository courseRepository,
                        SubjectRepository subjectRepository,
                        AttendanceRepository attendanceRepository,
-                       OperationResultRepository operationResultRepository,
+                       IdempotencyService idempotencyService,
                        CodeLabelService codeLabelService,
-                       ObjectMapper objectMapper,
+                       ReceptionWindow receptionWindow,
+                       TransactionTemplate transactionTemplate,
                        Clock clock) {
         this.studentRepository = studentRepository;
         this.registeredDeviceRepository = registeredDeviceRepository;
@@ -93,37 +96,51 @@ public class ScanService {
         this.courseRepository = courseRepository;
         this.subjectRepository = subjectRepository;
         this.attendanceRepository = attendanceRepository;
-        this.operationResultRepository = operationResultRepository;
+        this.idempotencyService = idempotencyService;
         this.codeLabelService = codeLabelService;
-        this.objectMapper = objectMapper;
+        this.receptionWindow = receptionWindow;
+        this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
 
     /**
      * B-01 QR を読み取って出席を登録する（検証順序は api.md 4.5）。
-     * 処理済みの Idempotency-Key なら、保存した応答をそのまま返す。
-     * 成功（RECORDED・ALREADY_RECORDED）の応答は operation_results に保存する。エラーは保存しない（同じキーで改めて検証するため）。
+     * 処理済みの Idempotency-Key なら、保存した応答の current だけを今の出席状態にして返す。処理中なら OPERATION_IN_PROGRESS。
+     * 成功（RECORDED・ALREADY_RECORDED）の応答は、出席情報の更新と同じトランザクションで operation_results に保存する。
+     * エラーで終わったら FAILED にし、同じキーの再送では改めて検証する（api.md 2.5）。
      *
-     * @param auth           ログイン中の利用者
+     * @param auth           ログイン中の利用者（学生）
      * @param idempotencyKey Idempotency-Key（Controller で UUID の形を確かめたもの）
      * @param request        リクエストボディ
-     * @return 応答（新しく処理したときは ScanResponse、処理済みのキーなら保存した Map）
+     * @return 応答（新しく処理したときは ScanResponse、処理済みのキーなら保存した応答の Map）
      */
-    @Transactional
     public Object scan(AuthContext auth, String idempotencyKey, ScanRequest request) {
         // 受信時刻。受付時間・出席と遅刻の判定にこの時刻を使う（BR-021）
         Instant now = Instant.now(clock);
 
-        // 1 の続き：学生だけ（学生アプリの API）
-        auth.requireRole(AccountRole.STUDENT);
-
         // 2 Idempotency-Key が処理済みか
-        Optional<OperationResult> done = operationResultRepository
-                .findByOperationKeyAndAccountIdAndExpiresAtAfter(idempotencyKey, auth.accountId(), now);
+        Optional<OperationResult> done = idempotencyService.begin(idempotencyKey, auth.accountId(), OPERATION_TYPE, now);
         if (done.isPresent()) {
-            return done.get().getResultPayload();
+            return replay(done.get());
         }
+        try {
+            return transactionTemplate.execute(status -> register(auth, idempotencyKey, request, now));
+        } catch (RuntimeException e) {
+            idempotencyService.fail(idempotencyKey, Instant.now(clock));
+            throw e;
+        }
+    }
 
+    /**
+     * 検証順序の3〜9（端末・QR・対象学生・既存の結果・受付時間・位置・新規登録）を行う。トランザクションの中で呼ぶ。
+     *
+     * @param auth           ログイン中の利用者（学生）
+     * @param idempotencyKey Idempotency-Key
+     * @param request        リクエストボディ
+     * @param now            受信時刻
+     * @return 応答
+     */
+    private ScanResponse register(AuthContext auth, String idempotencyKey, ScanRequest request, Instant now) {
         // 3 登録端末（BR-044・BR-052）
         requireUsableDevice(auth);
 
@@ -142,14 +159,14 @@ public class ScanService {
 
         // 6 既に結果があれば上書きせず、今の結果を返す（BR-076）
         if (!attendance.isUnregistered()) {
-            return save(idempotencyKey, auth, attendance, alreadyRecorded(attendance, lesson));
+            return save(idempotencyKey, attendance, alreadyRecorded(attendance, lesson), now);
         }
 
         // 7 受付時間（授業開始20分前〜21分後の直前。BR-020）
-        if (lesson.isBeforeReception(now)) {
+        if (receptionWindow.isBeforeOpen(lesson, now)) {
             throw new ApiException(ErrorCode.NOT_OPEN_YET);
         }
-        if (lesson.isReceptionClosedAt(now)) {
+        if (receptionWindow.isClosed(lesson, now)) {
             throw new ApiException(ErrorCode.RECEPTION_CLOSED);
         }
 
@@ -164,14 +181,14 @@ public class ScanService {
         if (updated == 0) {
             // 読んだ後に先生の登録などが入った。その結果を上書きせずに返す（BR-076・BR-078）
             Attendance latest = attendanceRepository.findById(attendance.getAttendanceId()).orElseThrow();
-            return save(idempotencyKey, auth, latest, alreadyRecorded(latest, lesson));
+            return save(idempotencyKey, latest, alreadyRecorded(latest, lesson), now);
         }
         ScanResponse response = new ScanResponse(
                 "RECORDED",
                 new ScanResponse.Scan(status, label(status), now),
                 new ScanResponse.Current(status, label(status)),
                 lessonOf(lesson));
-        return save(idempotencyKey, auth, attendance, response);
+        return save(idempotencyKey, attendance, response, now);
     }
 
     /**
@@ -257,20 +274,35 @@ public class ScanService {
     }
 
     /**
-     * 成功の応答を operation_results に保存して、そのまま返す。
+     * 成功の応答を operation_results に保存して、そのまま返す（出席情報の更新と同じトランザクション）。
      *
      * @param idempotencyKey Idempotency-Key
-     * @param auth           ログイン中の利用者
      * @param attendance     対象の出席情報
      * @param response       返す応答
+     * @param now            受信時刻
      * @return response
      */
-    private ScanResponse save(String idempotencyKey, AuthContext auth, Attendance attendance, ScanResponse response) {
-        Map<String, Object> payload = objectMapper.convertValue(response, new TypeReference<>() {});
-        operationResultRepository.save(OperationResult.succeeded(
-                idempotencyKey, auth.accountId(), OPERATION_TYPE, TARGET_TYPE,
-                attendance.getAttendanceId(), payload, Instant.now(clock)));
+    private ScanResponse save(String idempotencyKey, Attendance attendance, ScanResponse response, Instant now) {
+        idempotencyService.succeed(idempotencyKey, TARGET_TYPE, attendance.getAttendanceId(), response, now);
         return response;
+    }
+
+    /**
+     * 処理済みのキーの応答を返す。保存した応答のうち current だけを今の出席状態にする（api.md 4.5 の2）。
+     * result・scan・lesson は保存したときのまま（scan と current が違えば、アプリは両方を表示する）。
+     *
+     * @param done 成功済みの処理結果
+     * @return 応答
+     */
+    private Map<String, Object> replay(OperationResult done) {
+        Map<String, Object> payload = idempotencyService.payloadOf(done);
+        attendanceRepository.findById(done.getTargetId()).ifPresent(latest -> {
+            Map<String, Object> current = new LinkedHashMap<>();
+            current.put("status", latest.getAttendanceStatus().name());
+            current.put("statusLabel", label(latest.getAttendanceStatus()));
+            payload.put("current", current);
+        });
+        return payload;
     }
 
     /**

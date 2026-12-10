@@ -30,6 +30,7 @@ public class StudentLessonService {
     private final StudentRepository studentRepository;
     private final LessonSessionRepository lessonSessionRepository;
     private final CodeLabelService codeLabelService;
+    private final ReceptionWindow receptionWindow;
     private final Clock clock;
 
     /**
@@ -38,15 +39,18 @@ public class StudentLessonService {
      * @param studentRepository       学生（アカウントから student_id を引く）
      * @param lessonSessionRepository 授業回
      * @param codeLabelService        表示ラベル
+     * @param receptionWindow         受付時間（受付状態と受付開始・終了の時刻を求める）
      * @param clock                   今の時刻を取る時計（テストで時刻を固定できるように）
      */
     public StudentLessonService(StudentRepository studentRepository,
                                 LessonSessionRepository lessonSessionRepository,
                                 CodeLabelService codeLabelService,
+                                ReceptionWindow receptionWindow,
                                 Clock clock) {
         this.studentRepository = studentRepository;
         this.lessonSessionRepository = lessonSessionRepository;
         this.codeLabelService = codeLabelService;
+        this.receptionWindow = receptionWindow;
         this.clock = clock;
     }
 
@@ -90,7 +94,7 @@ public class StudentLessonService {
         LessonSession lesson = row.lesson();
         Attendance attendance = row.attendance();
         AttendanceStatus status = attendance.getAttendanceStatus();
-        ReceptionStatus reception = lesson.receptionStatusAt(now);
+        ReceptionStatus reception = receptionWindow.statusAt(lesson, now);
         String reason = notRequestableReason(status, pending.contains(lesson.getLessonSessionId()));
         return new StudentLessonsResponse.Item(
                 lesson.getLessonSessionId(),
@@ -104,8 +108,8 @@ public class StudentLessonService {
                 codeLabelService.label("attendance_status", status),
                 reception,
                 codeLabelService.label("reception_status", reception),
-                lesson.receptionOpensAt(),
-                lesson.receptionClosesAt(),
+                receptionWindow.opensAt(lesson),
+                receptionWindow.closesAt(lesson),
                 reason == null,
                 reason);
     }

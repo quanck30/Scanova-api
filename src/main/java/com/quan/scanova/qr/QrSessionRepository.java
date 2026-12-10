@@ -3,7 +3,12 @@ package com.quan.scanova.qr;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /*
@@ -41,4 +46,48 @@ public interface QrSessionRepository extends JpaRepository<QrSession, Long> {
      * @return いちばん新しい発行セッション。まだ発行していなければ空
      */
     Optional<QrSession> findFirstByLessonSessionIdOrderByStartedAtDesc(Long lessonSessionId);
+
+    /**
+     * 有効期限が指定の時刻までに切れる、発行中のセッションを返す（受付の時刻処理で QR を作り直すため）。
+     *
+     * @param status ACTIVE
+     * @param limit  この時刻までに期限が切れるもの
+     * @return 発行セッション
+     */
+    List<QrSession> findByStatusAndCurrentExpiresAtLessThanEqual(QrSessionStatus status, Instant limit);
+
+    /**
+     * QR を作り直す（180秒ごとの自動更新。BR-012・BR-013）。読んだときの QR のままの発行中のセッションだけを更新する。
+     *
+     * @param qrSessionId 発行セッションID
+     * @param oldToken    読んだときの QR の内容
+     * @param newToken    新しい QR の内容
+     * @param issuedAt    新しい QR を作った時刻
+     * @param expiresAt   新しい QR の有効期限
+     * @return 更新した行の数（他で更新・終了されていれば0）
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE qr_sessions
+               SET current_token = :newToken, current_issued_at = :issuedAt, current_expires_at = :expiresAt
+             WHERE qr_session_id = :qrSessionId AND status = 'ACTIVE' AND current_token = :oldToken
+            """, nativeQuery = true)
+    int renew(@Param("qrSessionId") Long qrSessionId, @Param("oldToken") String oldToken,
+              @Param("newToken") String newToken, @Param("issuedAt") Instant issuedAt,
+              @Param("expiresAt") Instant expiresAt);
+
+    /**
+     * 受付終了で、その授業回の発行中のセッションを終える。QR を消し、ENDED にする（BR-019。db.md 6.2）。
+     *
+     * @param lessonSessionId 授業回ID
+     * @param endedAt         終えた時刻（授業開始21分後）
+     * @return 終えたセッションの数（0 か 1）
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE qr_sessions
+               SET status = 'ENDED', ended_at = :endedAt, current_token = NULL, current_expires_at = NULL
+             WHERE lesson_session_id = :lessonSessionId AND status = 'ACTIVE'
+            """, nativeQuery = true)
+    int endActive(@Param("lessonSessionId") Long lessonSessionId, @Param("endedAt") Instant endedAt);
 }

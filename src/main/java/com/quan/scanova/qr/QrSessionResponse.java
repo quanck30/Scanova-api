@@ -25,6 +25,8 @@ public record QrSessionResponse(
         Instant expiresAt,
         // 手動再発行（C-03）ができるようになる時刻（issuedAt＋30秒）。ENDED のときは null
         Instant reissueAvailableAt,
+        // 受付開始の時刻（授業開始20分前。api.md 2.9）
+        Instant receptionOpensAt,
         // 受付終了の時刻（授業開始21分後）
         Instant receptionClosesAt,
         // 応答を作ったときのサーバー時刻（画面が PC の時計のずれを直して残り時間を数えるため）

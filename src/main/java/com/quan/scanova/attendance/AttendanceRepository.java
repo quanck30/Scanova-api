@@ -59,4 +59,29 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
                      @Param("receivedAt") Instant receivedAt,
                      @Param("accountId") Long accountId,
                      @Param("scanDistanceM") int scanDistanceM);
+
+    /**
+     * 受付終了で、その授業回の未登録の行だけを欠席にし、変えた行ごとに操作履歴（SYSTEM）を書く（BR-024・BR-077。db.md 9.2）。
+     * 出席・遅刻・欠席・公欠の行は変えない。QR 登録・先生の修正と同時に動いても、未登録の行だけを条件にするので上書きしない。
+     *
+     * @param lessonSessionId 授業回ID
+     * @param now             処理した時刻
+     * @return 欠席にした行の数
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            WITH absent AS (
+                UPDATE attendances
+                   SET attendance_status = 'ABSENT', record_source = 'AUTO_ABSENT',
+                       first_recorded_at = COALESCE(first_recorded_at, :now), last_updated_by = NULL,
+                       version = version + 1, updated_at = :now
+                 WHERE lesson_session_id = :lessonSessionId AND attendance_status = 'UNREGISTERED'
+                RETURNING attendance_id)
+            INSERT INTO audit_logs (actor_type, actor_account_id, target_type, target_id, action, occurred_at,
+                                    value_before, value_after)
+            SELECT 'SYSTEM', NULL, 'ATTENDANCE', attendance_id, 'AUTO_ABSENT', :now,
+                   CAST('{"status":"UNREGISTERED"}' AS jsonb), CAST('{"status":"ABSENT"}' AS jsonb)
+              FROM absent
+            """, nativeQuery = true)
+    int markAbsentIfUnregistered(@Param("lessonSessionId") Long lessonSessionId, @Param("now") Instant now);
 }

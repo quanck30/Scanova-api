@@ -9,6 +9,8 @@ import com.quan.scanova.course.Course;
 import com.quan.scanova.course.CourseRepository;
 import com.quan.scanova.lesson.LessonSession;
 import com.quan.scanova.lesson.LessonSessionRepository;
+import com.quan.scanova.lesson.ReceptionStatus;
+import com.quan.scanova.lesson.ReceptionWindow;
 import com.quan.scanova.schoolclass.SchoolClass;
 import com.quan.scanova.schoolclass.SchoolClassRepository;
 import com.quan.scanova.subject.Subject;
@@ -31,8 +33,7 @@ import java.time.Instant;
  */
 
 // C QR発行（api.md 5）。C-01 発行開始・C-02 現在のQRの取得
-// 180秒ごとの自動更新と授業開始21分後の受付終了は、本来サーバーの時刻処理で行う（api.md 5.1）。
-// 時刻処理はまだないので、C-01・C-02 で発行セッションを読むときに、その時点で済んでいるはずの更新・終了を行う
+// 180秒ごとの自動更新と授業開始21分後の受付終了は、サーバーの時刻処理（ReceptionJob）が行う（api.md 5.1）
 @Service
 public class QrSessionService {
 
@@ -50,6 +51,7 @@ public class QrSessionService {
     private final TeacherRepository teacherRepository;
     private final QrSessionRepository qrSessionRepository;
     private final CodeLabelService codeLabelService;
+    private final ReceptionWindow receptionWindow;
     private final Clock clock;
 
     /**
@@ -62,6 +64,7 @@ public class QrSessionService {
      * @param teacherRepository       先生（ログイン中の先生の teacher_id を引くため）
      * @param qrSessionRepository     QR 発行セッション
      * @param codeLabelService        表示ラベル
+     * @param receptionWindow         受付時間（発行できる時間・受付状態を求める）
      * @param clock                   今の時刻を取る時計（テストで時刻を固定できるように）
      */
     public QrSessionService(LessonSessionRepository lessonSessionRepository,
@@ -71,6 +74,7 @@ public class QrSessionService {
                             TeacherRepository teacherRepository,
                             QrSessionRepository qrSessionRepository,
                             CodeLabelService codeLabelService,
+                            ReceptionWindow receptionWindow,
                             Clock clock) {
         this.lessonSessionRepository = lessonSessionRepository;
         this.courseRepository = courseRepository;
@@ -79,6 +83,7 @@ public class QrSessionService {
         this.teacherRepository = teacherRepository;
         this.qrSessionRepository = qrSessionRepository;
         this.codeLabelService = codeLabelService;
+        this.receptionWindow = receptionWindow;
         this.clock = clock;
     }
 
@@ -102,19 +107,17 @@ public class QrSessionService {
         requireIssuer(auth, course);
 
         // 4 発行できる時間か（授業開始20分前〜21分後の直前。BR-011・BR-019）
-        if (lesson.isBeforeReception(now)) {
+        if (receptionWindow.isBeforeOpen(lesson, now)) {
             throw new ApiException(ErrorCode.NOT_OPEN_YET);
         }
-        if (lesson.isReceptionClosedAt(now)) {
+        if (receptionWindow.isClosed(lesson, now)) {
             throw new ApiException(ErrorCode.RECEPTION_CLOSED);
         }
 
         // 5 発行中のセッションがあれば、それを返す（送られた位置は使わない。BR-018）
         var active = qrSessionRepository.findByLessonSessionIdAndStatus(lessonSessionId, QrSessionStatus.ACTIVE);
         if (active.isPresent()) {
-            QrSession session = active.get();
-            catchUp(session, lesson, now);
-            return new IssueResult(toResponse(session, lesson, course, now), false);
+            return new IssueResult(toResponse(active.get(), lesson, course, now), false);
         }
 
         // 6 位置情報
@@ -133,7 +136,6 @@ public class QrSessionService {
                 now,
                 expiresAt(now, lesson));
         qrSessionRepository.saveAndFlush(session);
-        lesson.openReception(now);
         return new IssueResult(toResponse(session, lesson, course, now), true);
     }
 
@@ -145,7 +147,7 @@ public class QrSessionService {
      * @param lessonSessionId 授業回ID
      * @return 今の発行セッション
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public QrSessionResponse current(AuthContext auth, Long lessonSessionId) {
         Instant now = Instant.now(clock);
 
@@ -154,10 +156,8 @@ public class QrSessionService {
         requireIssuer(auth, course);
 
         QrSession session = qrSessionRepository
-                .findByLessonSessionIdAndStatus(lessonSessionId, QrSessionStatus.ACTIVE)
-                .or(() -> qrSessionRepository.findFirstByLessonSessionIdOrderByStartedAtDesc(lessonSessionId))
+                .findFirstByLessonSessionIdOrderByStartedAtDesc(lessonSessionId)
                 .orElseThrow(() -> new ApiException(ErrorCode.QR_SESSION_NOT_STARTED));
-        catchUp(session, lesson, now);
         return toResponse(session, lesson, course, now);
     }
 
@@ -192,32 +192,6 @@ public class QrSessionService {
     }
 
     /**
-     * 時刻処理の代わりに、今の時刻までに済んでいるはずの更新・終了を行う。
-     * 受付終了の時刻を過ぎていれば、発行セッションを終え、受付状態を CLOSED にする（BR-019）。
-     * そうでなく QR の期限が切れていれば、180秒の周期どおりに作り直す（発行時刻 = 前の発行 + 180秒 × n）。
-     * 自動欠席（BR-077）はまだ行わない。
-     *
-     * @param session 発行セッション
-     * @param lesson  授業回
-     * @param now     今の時刻
-     */
-    private void catchUp(QrSession session, LessonSession lesson, Instant now) {
-        if (!session.isActive()) {
-            return;
-        }
-        if (lesson.isReceptionClosedAt(now)) {
-            session.end(lesson.receptionClosesAt());
-            lesson.closeReception(now);
-            return;
-        }
-        if (!session.getCurrentExpiresAt().isAfter(now)) {
-            long cycles = Duration.between(session.getCurrentIssuedAt(), now).dividedBy(QR_LIFETIME);
-            Instant issuedAt = session.getCurrentIssuedAt().plus(QR_LIFETIME.multipliedBy(cycles));
-            session.renew(QrTokens.newQrCode(), issuedAt, expiresAt(issuedAt, lesson));
-        }
-    }
-
-    /**
      * QR の有効期限を求める。作ってから180秒後。ただし受付終了の時刻を超えない（BR-012・BR-019）。
      *
      * @param issuedAt QR を作った時刻
@@ -226,7 +200,7 @@ public class QrSessionService {
      */
     private Instant expiresAt(Instant issuedAt, LessonSession lesson) {
         Instant byLifetime = issuedAt.plus(QR_LIFETIME);
-        Instant closesAt = lesson.receptionClosesAt();
+        Instant closesAt = receptionWindow.closesAt(lesson);
         return byLifetime.isBefore(closesAt) ? byLifetime : closesAt;
     }
 
@@ -272,16 +246,18 @@ public class QrSessionService {
         String className = schoolClassRepository.findById(course.getClassId())
                 .map(SchoolClass::getClassName).orElseThrow();
         boolean active = session.isActive();
+        ReceptionStatus reception = receptionWindow.statusAt(lesson, now);
         return new QrSessionResponse(
                 session.getQrSessionId(),
                 session.getStatus(),
-                lesson.getReceptionStatus().name(),
-                codeLabelService.label("reception_status", lesson.getReceptionStatus()),
+                reception.name(),
+                codeLabelService.label("reception_status", reception),
                 session.getCurrentToken(),
                 session.getCurrentIssuedAt(),
                 session.getCurrentExpiresAt(),
                 active ? session.getCurrentIssuedAt().plus(REISSUE_INTERVAL) : null,
-                lesson.receptionClosesAt(),
+                receptionWindow.opensAt(lesson),
+                receptionWindow.closesAt(lesson),
                 now,
                 new QrSessionResponse.Lesson(
                         lesson.getLessonSessionId(),

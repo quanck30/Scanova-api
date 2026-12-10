@@ -1,5 +1,7 @@
 package com.quan.scanova.attendance;
 
+import com.quan.scanova.account.AccountRole;
+import com.quan.scanova.auth.AllowedRoles;
 import com.quan.scanova.auth.AuthContext;
 import com.quan.scanova.common.error.ApiException;
 import com.quan.scanova.common.error.ErrorCode;
@@ -17,7 +19,7 @@ import java.util.UUID;
       作成日：2026/12/10
       作成者：ディンビンクアン
  */
-// B-01 POST /api/v1/attendance/scan（api.md 4）。セッションの確認は AuthInterceptor が行う（検証順序の1）
+// B-01 POST /api/v1/attendance/scan（api.md 4）。セッションとロール（学生だけ）の確認は AuthInterceptor が行う（検証順序の1）
 @RestController
 @RequestMapping("/attendance")
 public class ScanController {
@@ -42,6 +44,7 @@ public class ScanController {
      * @param request        リクエストボディ（{@code @Valid} で qrCode の形を確かめる）
      * @return 200 と出席の結果
      */
+    @AllowedRoles(AccountRole.STUDENT)
     @PostMapping("/scan")
     public Object scan(AuthContext auth,
                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,

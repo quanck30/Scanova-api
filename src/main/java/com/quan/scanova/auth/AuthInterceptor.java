@@ -16,7 +16,7 @@ import java.util.Arrays;
       作成者：ディンビンクアン
  */
 // API を実行する前に、ログインセッションと nextAction を確かめる（api.md 2.2・9.2）
-// どの API でも検証順序の1番目「ログインセッション・CSRF トークン」にあたる。ロール・担当範囲の検証は各 API で行う
+// どの API でも検証順序の1番目「ログインセッション・CSRF トークン」にあたる。{@code @AllowedRoles} があればロールもここで確かめる。担当範囲の検証は各 API で行う
 // 対象のパスは WebConfig で決める（A-01・A-02 は対象外）
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
@@ -36,7 +36,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * セッション・CSRF を確かめ（SESSION_INVALID／CSRF_INVALID）、nextAction でその API を呼べるかを確かめて、
+     * セッション・CSRF を確かめ（SESSION_INVALID／CSRF_INVALID）、nextAction でその API を呼べるかを確かめ、{@code @AllowedRoles} のロールかを確かめて（FORBIDDEN）、
      * ログイン中の利用者をリクエスト属性に入れる。
      * nextAction が NONE でないときは、ハンドラーの {@code @AllowedNextActions} に含まれていなければ
      * CHANGE_PASSWORD は PASSWORD_CHANGE_REQUIRED、REGISTER_DEVICE は DEVICE_REGISTRATION_REQUIRED にする（api.md 9.2）。
@@ -59,6 +59,11 @@ public class AuthInterceptor implements HandlerInterceptor {
             throw new ApiException(auth.nextAction() == NextAction.CHANGE_PASSWORD
                     ? ErrorCode.PASSWORD_CHANGE_REQUIRED
                     : ErrorCode.DEVICE_REGISTRATION_REQUIRED);
+        }
+
+        AllowedRoles roles = handlerMethod.getMethodAnnotation(AllowedRoles.class);
+        if (roles != null) {
+            auth.requireRole(roles.value());
         }
 
         request.setAttribute(AUTH_CONTEXT_ATTRIBUTE, auth);
