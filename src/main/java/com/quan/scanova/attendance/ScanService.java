@@ -38,7 +38,7 @@ import java.util.Optional;
       作成者：ディンビンクアン
  */
 // B-01 QR読取・出席登録（api.md 4）。学生はQRの内容と位置だけを送り、本人・端末・時刻はサーバーが決める
-// デモ向けの最小の実装：同じ Idempotency-Key の同時送信（OPERATION_IN_PROGRESS）と RATE_LIMITED はまだ扱わない
+// 未対応：同じ Idempotency-Key の同時送信（OPERATION_IN_PROGRESS）と RATE_LIMITED（api.md 2.5・4.4.1）
 @Service
 public class ScanService {
 
