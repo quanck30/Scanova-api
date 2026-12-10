@@ -37,6 +37,19 @@ public enum ErrorCode {
     DEVICE_REGISTRATION_NOT_ALLOWED(HttpStatus.CONFLICT, "端末を登録できる状態ではありません"),
     DEVICE_ALREADY_REGISTERED(HttpStatus.CONFLICT, "この端末は他の学生が使っています"),
 
+    // ===== B-01 QR読取・出席登録（api.md 4.4.1）。C と同じ状況には同じコードを使う（api.md 5.6） =====
+    DEVICE_UNAVAILABLE(HttpStatus.FORBIDDEN, "この端末は利用不可になっています。担当の先生に連絡してください"),
+    QR_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "QRコードが無効です。表示中のQRコードを読み取ってください"),
+    NOT_IN_CLASS(HttpStatus.FORBIDDEN, "この授業の対象ではありません"),
+    NOT_OPEN_YET(HttpStatus.CONFLICT, "まだ受付が始まっていません"),
+    RECEPTION_CLOSED(HttpStatus.CONFLICT, "受付は終了しました"),
+    LOCATION_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "位置情報を取得できませんでした"),
+    LOCATION_MOCKED(HttpStatus.UNPROCESSABLE_CONTENT, "位置情報が正しくないため登録できません"),
+    OUT_OF_RANGE(HttpStatus.UNPROCESSABLE_CONTENT, "教室から離れているため登録できません"),
+
+    // ===== C QR発行（api.md 5.6） =====
+    QR_SESSION_NOT_STARTED(HttpStatus.NOT_FOUND, "まだQRコードを発行していません"),
+
     // ===== H マスタ管理（api.md 12.9） =====
     DUPLICATE(HttpStatus.CONFLICT, "既に登録されています")
     ;
