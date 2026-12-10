@@ -105,6 +105,21 @@ public class LessonSession {
     }
 
     /**
+     * 指定した時刻の受付状態を、時刻から求めて返す（開始20分前から OPEN、開始21分後から CLOSED。db.md 5.6）。
+     * 受付終了の時刻処理がまだないため、DB の reception_status は C-01・C-02 が呼ばれるまで変わらない。
+     * 画面に出す受付状態はこちらを使う。
+     *
+     * @param now 判定する時刻（サーバーの時刻）
+     * @return その時刻の受付状態
+     */
+    public ReceptionStatus receptionStatusAt(Instant now) {
+        if (isBeforeReception(now)) {
+            return ReceptionStatus.NOT_STARTED;
+        }
+        return isReceptionClosedAt(now) ? ReceptionStatus.CLOSED : ReceptionStatus.OPEN;
+    }
+
+    /**
      * QR で登録した時刻が「出席」になるかを返す。
      * 授業開始時刻と同じ分のうちに受信していれば出席、それより後は遅刻（BR-022・BR-023。例：09:00開始なら 09:00:59 まで出席）。
      *
