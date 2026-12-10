@@ -47,6 +47,9 @@ public enum ErrorCode {
     LOCATION_MOCKED(HttpStatus.UNPROCESSABLE_CONTENT, "位置情報が正しくないため登録できません"),
     OUT_OF_RANGE(HttpStatus.UNPROCESSABLE_CONTENT, "教室から離れているため登録できません"),
 
+    // ===== B 学生アプリ（api.md 13.7）。D-01・I-01・I-02 でも使う =====
+    DATE_RANGE_TOO_LONG(HttpStatus.BAD_REQUEST, "期間が長すぎます"),
+
     // ===== C QR発行（api.md 5.6） =====
     QR_SESSION_NOT_STARTED(HttpStatus.NOT_FOUND, "まだQRコードを発行していません"),
 

@@ -1,11 +1,17 @@
 package com.quan.scanova.attendance;
 
+import com.quan.scanova.lesson.StudentLessonRow;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /*
@@ -84,4 +90,65 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
               FROM absent
             """, nativeQuery = true)
     int markAbsentIfUnregistered(@Param("lessonSessionId") Long lessonSessionId, @Param("now") Instant now);
+
+    /**
+     * 学生の出席情報を、授業回・科目名・担当先生の氏名と一緒に、授業日の新しい順 → 時限の大きい順で読む（B-02）。
+     * 担当先生は授業（courses.teacher_id）の今の担当先生（api.md 13.2）。
+     *
+     * @param studentId 学生ID
+     * @param dateFrom  授業日の範囲の始め（この日を含む）
+     * @param dateTo    授業日の範囲の終わり（この日を含む）
+     * @param subjectId 科目で絞り込む（null なら絞り込まない）
+     * @param pageable  ページ（並び順は指定しない。クエリの順を使う）
+     * @return 1ページ分の行と総件数
+     */
+    @Query(value = """
+            SELECT new com.quan.scanova.lesson.StudentLessonRow(ls, a, s.subjectName, t.lastName, t.firstName)
+              FROM Attendance a
+              JOIN LessonSession ls ON ls.lessonSessionId = a.lessonSessionId
+              JOIN Course c         ON c.courseId = ls.courseId
+              JOIN Subject s        ON s.subjectId = c.subjectId
+              JOIN Teacher t        ON t.teacherId = c.teacherId
+             WHERE a.studentId = :studentId
+               AND ls.sessionDate BETWEEN :dateFrom AND :dateTo
+               AND (:subjectId IS NULL OR c.subjectId = :subjectId)
+             ORDER BY ls.sessionDate DESC, ls.periodNo DESC
+            """,
+            countQuery = """
+            SELECT count(a)
+              FROM Attendance a
+              JOIN LessonSession ls ON ls.lessonSessionId = a.lessonSessionId
+              JOIN Course c         ON c.courseId = ls.courseId
+             WHERE a.studentId = :studentId
+               AND ls.sessionDate BETWEEN :dateFrom AND :dateTo
+               AND (:subjectId IS NULL OR c.subjectId = :subjectId)
+            """)
+    Page<StudentLessonRow> findStudentAttendances(@Param("studentId") Long studentId,
+                                                  @Param("dateFrom") LocalDate dateFrom,
+                                                  @Param("dateTo") LocalDate dateTo,
+                                                  @Param("subjectId") Long subjectId,
+                                                  Pageable pageable);
+
+    /**
+     * 授業回ごとに、学生のいちばん新しい出席修正申請を返す（B-02 の request）。
+     * attendance_requests のエンティティはまだないので、SQL で読む。
+     *
+     * @param studentId        学生ID
+     * @param lessonSessionIds 調べる授業回ID（空でないこと）
+     * @return 授業回ごとに最大1件
+     */
+    @Query(value = """
+            SELECT DISTINCT ON (arl.lesson_session_id)
+                   arl.lesson_session_id              AS lessonSessionId,
+                   ar.attendance_request_id           AS attendanceRequestId,
+                   CAST(ar.request_type AS text)      AS requestType,
+                   CAST(ar.request_status AS text)    AS status
+              FROM attendance_request_lessons arl
+              JOIN attendance_requests ar ON ar.attendance_request_id = arl.attendance_request_id
+             WHERE arl.student_id = :studentId
+               AND arl.lesson_session_id IN (:lessonSessionIds)
+             ORDER BY arl.lesson_session_id, ar.submitted_at DESC, ar.attendance_request_id DESC
+            """, nativeQuery = true)
+    List<LatestRequestRow> findLatestRequests(@Param("studentId") Long studentId,
+                                              @Param("lessonSessionIds") Collection<Long> lessonSessionIds);
 }
