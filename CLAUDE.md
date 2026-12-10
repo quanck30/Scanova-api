@@ -48,6 +48,7 @@ Windows（PowerShell）では `./mvnw` の代わりに `.\mvnw.cmd` を使う。
 - 1つのAPIを作ったら、BRの条件を確かめるテストも書く
 - コミット前にテストを通す
 - 作業を始める前とコミットの前に、今のブランチを確認する。作業内容がそのブランチの目的と違うときは、作業内容に合う新しいブランチを切ってから行う（main では作業しない）
+- ファイルを作成・変更したら、その都度、開発者が横で読めるように IntelliJ で開く（起動中の IntelliJ に渡す：`Start-Process -FilePath "C:\Users\2250383\AppData\Local\Programs\IntelliJ IDEA Ultimate 2025.3\bin\idea64.exe" -ArgumentList '"<ファイルの絶対パス>"'`）
 - 秘密情報（パスワードなど）はコミットしない。.env に置き、.env.example だけコミットする
 - やってはいけない: 設計書にないAPI・テーブルの追加、テストの削除・無効化、docs/ の編集
 

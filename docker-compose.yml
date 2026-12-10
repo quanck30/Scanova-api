@@ -25,11 +25,23 @@ services:
       # compose のネットワーク内では DB をサービス名で呼ぶ
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
+      MQTT_URL: tcp://mqtt:1883
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
 
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: scanova-mqtt
+    ports:
+      - "1883:1883"
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - scanova-mqtt-data:/mosquitto/data
+
 volumes:
   scanova-db-data:
+  scanova-mqtt-data:
