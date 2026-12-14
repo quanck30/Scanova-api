@@ -16,3 +16,9 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+
+scanova:
+  # 出席の受付時間（api.md 2.9・06 NFR-022）。授業開始の20分前から受付を始め、21分後に終える
+  reception:
+    open-before: 20m
+    close-after: 21m
